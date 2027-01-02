@@ -23,21 +23,25 @@ class DatabaseSeeder extends Seeder
             );
         }
 
-        // 1 admin
-        User::factory()->create([
+        // 1 admin (password for every test account: "password")
+        $admin = User::factory()->create([
             'name' => 'System Admin',
             'email' => 'admin@example.com',
+            'password' => 'password',
             'role' => 'admin',
+            'is_active' => true,
         ]);
 
-        // 2 managers
+        // 2 managers, one for each of the first two departments
         $managers = collect();
         foreach ($departments->take(2) as $i => $department) {
             $managers->push(User::factory()->create([
                 'name' => 'Manager ' . ($i + 1),
                 'email' => 'manager' . ($i + 1) . '@example.com',
+                'password' => 'password',
                 'role' => 'manager',
                 'department_id' => $department->id,
+                'is_active' => true,
             ]));
         }
 
@@ -45,17 +49,35 @@ class DatabaseSeeder extends Seeder
         $employees = collect();
         for ($i = 0; $i < 10; $i++) {
             $employees->push(User::factory()->create([
+                'name' => 'Employee ' . ($i + 1),
+                'email' => 'employee' . ($i + 1) . '@example.com',
+                'password' => 'password',
                 'role' => 'employee',
                 'department_id' => $departments[$i % $departments->count()]->id,
+                'is_active' => true,
             ]));
         }
+
+        // 1 suspended employee, used to test that suspended accounts cannot log in
+        User::factory()->create([
+            'name' => 'Suspended Employee',
+            'email' => 'inactive@example.com',
+            'password' => 'password',
+            'role' => 'employee',
+            'department_id' => $departments->first()->id,
+            'is_active' => false,
+        ]);
 
         // 30 tasks with different statuses and priorities
         for ($i = 0; $i < 30; $i++) {
             $assignee = $employees->random();
+
+            // created by the manager of the same department, or by the admin if it has none
+            $creator = $managers->firstWhere('department_id', $assignee->department_id) ?? $admin;
+
             $task = Task::factory()->create([
                 'department_id' => $assignee->department_id,
-                'created_by' => $managers->random()->id,
+                'created_by' => $creator->id,
                 'assigned_to' => $assignee->id,
             ]);
 
@@ -69,7 +91,7 @@ class DatabaseSeeder extends Seeder
             if (fake()->boolean(70)) {
                 TaskComment::factory()->count(fake()->numberBetween(1, 3))->create([
                     'task_id' => $task->id,
-                    'user_id' => $employees->random()->id,
+                    'user_id' => $assignee->id,
                 ]);
             }
         }
